@@ -12,202 +12,148 @@ short_description: Educational skin-lesion classifier. Not a diagnostic tool.
 
 # KONSEI Skin Lab
 
-A web app that takes a photo of a skin lesion and returns its top guesses across seven
-dermatology categories - built as a personal project to learn computer vision, model
-deployment, and what it takes to build responsible health-adjacent ML tools.
+A personal project: a small image classifier for the seven skin-lesion categories in the
+HAM10000 dataset, wrapped in a FastAPI backend and a hand-written web frontend.
 
-**Live demo:** [huggingface.co/spaces/sayeu/skin-condition-classifier](https://huggingface.co/spaces/sayeu/skin-condition-classifier)
+**Live:** [konsei.app](https://konsei.app)
 
-> Educational only. Not a medical device, not a diagnosis. If something on your skin worries
-> you, see a dermatologist. See [`docs/ETHICS.md`](docs/ETHICS.md) for the full limitations write-up.
+Educational only. Not a medical device, not a diagnosis. If something on your skin worries
+you, see a dermatologist. See [`docs/ETHICS.md`](docs/ETHICS.md) for the full limitations.
 
-## What it does
+## The model
 
-Take a photo with your webcam or upload one. The model returns three possible matches with
-confidence scores. If the photo is too unclear or doesn't match any of the seven trained
-categories, the UI says &ldquo;couldn't identify&rdquo; and gives concrete photo-quality tips instead of
-faking a guess. When a result includes a potentially malignant category, the UI surfaces a
-clear warning and points the user at a real dermatologist.
+Fine-tuned EfficientNet-B0 on [HAM10000](https://www.nature.com/articles/sdata2018161)
+(~10k dermatoscopic images, 7 classes), 20 epochs on a Colab T4.
 
-## What I built
+A few choices worth naming:
 
-- **Trained an EfficientNet-B0** with transfer learning on the [HAM10000](https://www.nature.com/articles/sdata2018161)
-  dermatoscopy dataset (~10k images, 7 lesion classes). Used class-weighted loss to handle
-  the dataset's heavy imbalance (one class is ~67% of the data) and split by lesion (not by
-  image) to prevent data leakage.
-- **Reported metrics that matter for health data** - per-class precision/recall, macro-F1,
-  confusion matrix - instead of leaning on raw accuracy on an imbalanced dataset.
-- **Wrote a FastAPI backend** that exposes a `POST /api/predict` endpoint wrapping the model.
-- **Hand-built the frontend** - vanilla HTML, CSS, and JavaScript, no framework. Webcam
-  capture via `getUserMedia`, three-screen flow (capture &rarr; results &rarr; detail), Playfair
-  Display + Inter typography, fully responsive.
-- **Deployed via Docker** to Hugging Face Spaces - one container serving both the API
-  and the static frontend.
+- **Class-weighted cross-entropy.** One class (`nv`) is ~67% of the dataset. Unweighted
+  training collapses to predicting the majority class.
+- **Lesion-grouped train/val/test split.** Many lesions have multiple photos; splitting
+  by image would leak the same lesion into both train and test.
+- **Model selection by macro-F1, not accuracy.** On an imbalanced set, accuracy is
+  dominated by the majority class and doesn't track per-class performance.
 
-## Results (HAM10000, EfficientNet-B0, 20 epochs on Colab T4)
+### Results
 
 | Metric | Value |
 |---|---|
-| Best validation macro-F1 | **0.730** |
-| Melanoma (`mel`) recall | **67.9%** |
+| Validation macro-F1 | 0.730 |
+| Melanoma (`mel`) recall | 67.9% |
 | Training images | ~10,000 |
 | Classes | 7 |
 
-A 67.9% melanoma recall means the model misses roughly 1 in 3 melanomas, which is **why the
-whole UI is built around honest framing** - top-3 guesses instead of one, the &ldquo;couldn't
-identify&rdquo; path, the malignancy warning callout, and the explicit disclaimer. The hard part
-of health ML isn't training a model - it's deciding what to do when the model is wrong.
+67.9% melanoma recall means the model misses roughly 1 in 3 real melanomas. This is why
+the UI shows top-3 guesses, surfaces a "couldn't identify" path when the top-1 confidence
+is below a threshold, and never phrases a result as a diagnosis. Training longer didn't
+help much (5 → 20 epochs moved recall from 64.2% → 67.9%); the bottleneck is class
+imbalance, not optimization time.
 
-## Tech stack
+## The 7 categories
 
-PyTorch &middot; torchvision &middot; FastAPI &middot; Docker &middot; HTML / CSS / JavaScript &middot; Hugging Face Spaces
-
-## Roadmap
-
-- [x] HAM10000 classifier trained, deployed live
-- [x] Real frontend with three-screen flow + honest low-confidence path
-- [ ] Fitzpatrick17k second model + per-skin-type fairness analysis ([notebook started](notebooks/02_train_fitzpatrick17k_efficientnet.ipynb))
-- [ ] Grad-CAM heatmaps on the results screen (so you can see where the model looked)
-- [ ] Calibrated confidence via temperature scaling
-- [ ] Photo-quality preflight (Claude vision API)
-
----
-
-## What this project demonstrates
-
-This repo is deliberately scoped to show the *full* ML workflow done thoughtfully -
-the parts that matter to an employer, not just "train a model":
-
-- **Transfer learning** - fine-tuning a pretrained **EfficientNet-B0** instead of training from scratch.
-- **Honest data handling** - the [HAM10000](docs/DATA.md) dataset is heavily imbalanced
-  (~67% one class). I address it with **class-weighted loss** and select the best model by
-  **macro-F1**, not accuracy (accuracy is misleading on imbalanced data).
-- **Leakage-aware splitting** - train/val/test are split **by lesion**, so multiple photos
-  of the *same* lesion never straddle the split and inflate the score.
-- **Metrics that matter for health data** - per-class **precision / recall / F1** and a
-  **confusion matrix**, with explicit attention to **melanoma recall** (missing a cancer is
-  far worse than a false alarm).
-- **Awareness of real-world limits** - documented domain gap (dermatoscope vs. phone photos)
-  and **skin-tone bias**, the failure modes that sink naive derm models.
-
-## The 7 categories (HAM10000)
-
-| Code | Condition | Notes |
-|------|-----------|-------|
+| Code | Condition | Malignancy |
+|------|-----------|------------|
 | `akiec` | Actinic keratoses / Bowen's | pre-cancerous |
 | `bcc` | Basal cell carcinoma | cancerous |
 | `bkl` | Benign keratosis | benign |
 | `df` | Dermatofibroma | benign |
-| `mel` | **Melanoma** | cancerous - the one we care most about catching |
-| `nv` | Melanocytic nevus (mole) | benign - the majority class |
+| `mel` | Melanoma | cancerous |
+| `nv` | Melanocytic nevus (mole) | benign |
 | `vasc` | Vascular lesion | benign |
 
-## Quickstart (Google Colab - free GPU, recommended)
+## What's in the repo
 
-1. Open [`notebooks/01_train_ham10000_efficientnet.ipynb`](notebooks/01_train_ham10000_efficientnet.ipynb) in
-   [Google Colab](https://colab.research.google.com).
-2. Set the runtime to GPU: **Runtime → Change runtime type → T4 GPU**.
-3. Run the cells top to bottom. The data-download cell explains how to grab HAM10000
-   from Kaggle (see [`docs/DATA.md`](docs/DATA.md)).
-4. In ~10-15 minutes you'll have a trained classifier, a confusion matrix, and a
-   single-image "top-3 guesses" demo.
+- **`notebooks/01_train_ham10000_efficientnet.ipynb`** — the training notebook (data,
+  split, model, training loop, evaluation).
+- **`notebooks/02_train_fitzpatrick17k_efficientnet.ipynb`** — scaffolded for a second
+  model on Fitzpatrick17k with per-skin-type fairness analysis. Not yet run end-to-end.
+- **`backend/`** — FastAPI service wrapping the model. Endpoints:
+  - `POST /api/predict` — returns top-3 guesses + Grad-CAM overlay (base64 PNG).
+  - `POST /api/preflight` — photo-quality gate via Claude vision (rejects blurry /
+    non-skin photos before the classifier runs). Fails open with no API key.
+  - `POST /api/chat` — follow-up Q&A via Claude text, context-aware. Fails open.
+  - Per-IP rate limits + origin allowlist on the above three.
+- **`backend/gradcam.py`** — Grad-CAM implementation on EfficientNet-B0's last conv block.
+- **`backend/calibration.py`** + **`scripts/calibrate_temperature.py`** — temperature
+  scaling. Backend applies T to logits before softmax. The fit script computes T on the
+  val set by minimizing NLL via LBFGS. **Not yet run — the deployed model uses T = 1 (no
+  calibration applied).**
+- **`frontend/`** — vanilla HTML / CSS / JS (no framework). Three-screen flow (capture →
+  results → info), webcam via `getUserMedia`, follow-up chat panel, PDF report download,
+  scan history (localStorage), dark mode, PWA manifest + service worker.
+- **`tests/`** + **`.github/workflows/ci.yml`** — pytest suite for the fail-open behavior
+  of the Claude integration, run on Python 3.11 and 3.12 in GitHub Actions.
+- **`Dockerfile`** — single-container deploy; the same image serves the FastAPI backend
+  and the static frontend.
 
-### Run locally instead
-
-```bash
-git clone <your-repo-url>
-cd skin-condition-classifier
-python -m venv .venv && .venv\Scripts\activate # Windows
-pip install -r requirements.txt
-jupyter notebook notebooks/01_train_ham10000_efficientnet.ipynb
-```
-
-A CUDA GPU is strongly recommended; CPU training will be slow.
-
-## Two models
-
-There are two training notebooks in this repo because they cover different needs:
-
-| Notebook | Dataset | Classes | What it's for |
-|---|---|---|---|
-| `01_train_ham10000_efficientnet.ipynb` | HAM10000 (~10k dermatoscopic images) | **7** lesion types | High-precision cancer-focused triage. Biopsy-confirmed labels. |
-| `02_train_fitzpatrick17k_efficientnet.ipynb` | Fitzpatrick17k (~17k atlas images) | **~30** common conditions | Everyday-skin coverage (eczema, psoriasis, acne, rosacea, etc.) + **fairness analysis across skin tones**. |
-
-The HAM10000 model has higher top-1 accuracy but only knows 7 things - it'll confidently
-mislabel a photo of eczema as a mole. The Fitzpatrick17k model trades top-1 accuracy for
-breadth, and ships with a per-Fitzpatrick-skin-type performance breakdown so you can see
-whether the model is equally reliable across skin tones (a real, documented failure mode
-in dermatology AI).
-
-## Project structure
-
-```
-skin-condition-classifier/
-├── notebooks/
-│ ├── 01_train_ham10000_efficientnet.ipynb # 7-class cancer triage model
-│ └── 02_train_fitzpatrick17k_efficientnet.ipynb # ~30-class broad model + fairness
-├── app/
-│ └── desktop_app.py # local desktop UI (Gradio)
-├── docs/
-│ ├── DATA.md # how to obtain HAM10000 + dataset caveats
-│ └── ETHICS.md # limitations, bias, and responsible-use notes
-├── skin_classifier_efficientnet_b0.pt # HAM10000 weights (NOT in git)
-├── skin_classifier_fitz17k_efficientnet_b0.pt # Fitzpatrick17k weights (NOT in git)
-├── requirements.txt
-├── LICENSE
-└── README.md
-```
-
-## Running the desktop app
-
-After training the notebook (so `skin_classifier_efficientnet_b0.pt` is in the project root):
-
-```bash
-pip install -r requirements.txt
-python app.py
-```
-
-It opens a local Gradio window in your browser at `http://127.0.0.1:7860`. Drag in a photo,
-see the top-3 guesses and an honest "this is not a diagnosis" banner. No data leaves your
-machine.
-
-**Want click-to-try example images** so you don't have to find your own photo first?
-
-```bash
-python app/get_examples.py
-```
-
-That copies 4 sample images out of your local HAM10000 download (if you have one) into
-`app/examples/`, where the app picks them up automatically. Or drop your own `.jpg` files
-in there directly.
-
-## Results - baseline (EfficientNet-B0, 20 epochs on Colab T4)
-
-| Metric | Value |
-|---|---|
-| Best validation macro-F1 | **0.730** |
-| Melanoma (`mel`) recall | **67.9%** |
-| Major confusion | benign moles called melanoma (false alarm); rare bkl ↔ nv mix |
-
-**Reading the result honestly:**
-
-- A 67.9% melanoma recall means the model misses roughly 1 in 3 real melanomas. **That is unsafe as a real screen** - it's why the project ships with the "not a diagnosis" framing baked into the UI.
-- It *over*-flags melanoma on benign moles (false alarms), which is the safer direction to err but still annoying.
-- Training longer past 20 epochs barely moved the needle - going from 5 → 20 epochs only nudged mel recall from 64.2% → 67.9%. The real bottleneck is **class imbalance** (melanoma is ~11% of the dataset), not training time. Improving from here needs different interventions (focal loss, stronger melanoma-only augmentation, ensembling), not more epochs.
-
-See [`docs/ETHICS.md`](docs/ETHICS.md) for the full limitations write-up.
+Deployed behind a Cloudflare Worker reverse proxy on `konsei.app` → Hugging Face Spaces.
 
 ## Roadmap
 
-The plan is **desktop first, then phone**:
+- [x] HAM10000 classifier trained, deployed live
+- [x] FastAPI backend + hand-written frontend
+- [x] Grad-CAM heatmap on the results screen
+- [x] Claude vision preflight gating the classifier
+- [x] Claude follow-up Q&A chat
+- [x] PWA (installable on iOS/Android home screen)
+- [x] Scan history, PDF report export, dark mode
+- [x] Pytest + GitHub Actions CI
+- [ ] **Fitzpatrick17k second model + per-skin-type fairness breakdown** (notebook
+      scaffolded, not yet run)
+- [ ] **Run `scripts/calibrate_temperature.py` on the val set** to replace T = 1 with a
+      calibrated T, and record NLL / ECE before and after
+- [ ] Phone domain-gap work (train on smartphone photos, not just dermatoscope)
 
-- [ ] Train the baseline notebook end-to-end and record results above
-- [ ] Add **Grad-CAM** so I can see what the model is actually looking at
-- [ ] **Desktop app** - wrap the model in a simple UI: drag in a photo, see the top guesses.
-      Starting with a local Gradio/Streamlit app, maybe a real PyQt window later.
-- [ ] Deal with the **phone-photo domain gap** (train on smartphone shots, not just dermatoscope)
-- [ ] Check fairness **across skin tones** (Fitzpatrick types)
-- [ ] **Phone app** - reuse the same model behind an API, build the UI in React Native or Flutter
+## Running the notebooks
+
+Open `notebooks/01_train_ham10000_efficientnet.ipynb` in
+[Colab](https://colab.research.google.com), set the runtime to T4 GPU, and run top to
+bottom. The data-download cell walks through grabbing HAM10000 from Kaggle (see
+[`docs/DATA.md`](docs/DATA.md)).
+
+## Running the web app locally
+
+```bash
+pip install -r requirements.txt
+uvicorn backend.main:app --reload --port 7860
+```
+
+Open `http://127.0.0.1:7860`. The model file (`skin_classifier_efficientnet_b0.pt`) must
+be at the project root. The Claude features are no-ops unless `ANTHROPIC_API_KEY` is set.
+
+## Project layout
+
+```
+skin-condition-classifier/
+├── backend/
+│   ├── main.py              # FastAPI app, routes, rate limiting, origin allowlist
+│   ├── model.py             # Model load + predict_top3 (applies temperature scaling)
+│   ├── gradcam.py           # Grad-CAM heatmap overlay
+│   ├── calibration.py       # Reads calibration.json (T), falls back to 1.0
+│   └── claude.py            # Vision preflight + chat, fail-open without API key
+├── frontend/
+│   ├── index.html
+│   ├── style.css
+│   ├── app.js
+│   ├── manifest.json        # PWA manifest
+│   ├── sw.js                # service worker
+│   └── icon-{192,512}.png   # app icons
+├── scripts/
+│   └── calibrate_temperature.py
+├── notebooks/
+│   ├── 01_train_ham10000_efficientnet.ipynb
+│   └── 02_train_fitzpatrick17k_efficientnet.ipynb
+├── tests/
+│   └── test_claude.py
+├── .github/workflows/ci.yml
+├── docs/
+│   ├── DATA.md
+│   └── ETHICS.md
+├── Dockerfile
+├── requirements.txt
+├── requirements-dev.txt
+└── skin_classifier_efficientnet_b0.pt  # trained weights (NOT in git)
+```
 
 ## License
 
