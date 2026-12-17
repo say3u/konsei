@@ -49,6 +49,22 @@ is below a threshold, and never phrases a result as a diagnosis. Training longer
 help much (5 → 20 epochs moved recall from 64.2% → 67.9%); the bottleneck is class
 imbalance, not optimization time.
 
+### Calibration
+
+Softmax outputs from image classifiers are usually over-confident — a "70%" answer
+doesn't actually mean 70% real-world probability. I fit a post-hoc temperature scalar
+(Guo et al., 2017) on the HAM10000 validation set by minimizing NLL via LBFGS. T\* came
+out to **1.37**, i.e. the model was confident by about 37% more than it should have been.
+
+| Metric | Before | After |
+|---|---|---|
+| Expected calibration error (ECE) | 0.064 | 0.020 |
+| Negative log-likelihood (NLL) | 0.584 | 0.550 |
+
+A 69% drop in ECE, with no change to argmax (so classification accuracy is identical). The
+deployed app at [konsei.app](https://konsei.app) uses this T; the fit is committed as
+[`calibration.json`](calibration.json) and loaded at startup by [`backend/calibration.py`](backend/calibration.py).
+
 ## The 7 categories
 
 | Code | Condition | Malignancy |
@@ -100,8 +116,7 @@ Deployed behind a Cloudflare Worker reverse proxy on `konsei.app` → Hugging Fa
 - [x] Pytest + GitHub Actions CI
 - [ ] **Fitzpatrick17k second model + per-skin-type fairness breakdown** (notebook
       scaffolded, not yet run)
-- [ ] **Run `scripts/calibrate_temperature.py` on the val set** to replace T = 1 with a
-      calibrated T, and record NLL / ECE before and after
+- [x] **Calibrated confidence via temperature scaling** (T\* = 1.37, ECE 0.064 → 0.020)
 - [ ] Phone domain-gap work (train on smartphone photos, not just dermatoscope)
 
 ## Running the notebooks
