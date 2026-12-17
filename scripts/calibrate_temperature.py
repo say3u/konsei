@@ -119,7 +119,9 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"[calibrate] device: {device}")
 
-    ckpt = torch.load(MODEL_PATH, map_location=device)
+    # weights_only=False because the checkpoint contains the classes list and full_names
+    # dict alongside tensors - torch >= 2.6 defaults to True, which rejects those.
+    ckpt = torch.load(MODEL_PATH, map_location=device, weights_only=False)
     classes = ckpt["classes"]
     img_size = ckpt.get("img_size", IMG_SIZE)
     model = models.efficientnet_b0(weights=EfficientNet_B0_Weights.IMAGENET1K_V1)

@@ -33,7 +33,9 @@ def load_model(model_path: Path) -> dict[str, Any]:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"[model] loading {model_path} on {device}")
 
-    ckpt = torch.load(model_path, map_location=device)
+    # weights_only=False because the checkpoint carries the classes list and full_names
+    # dict alongside tensors - torch >= 2.6 defaults to True, which rejects those.
+    ckpt = torch.load(model_path, map_location=device, weights_only=False)
     classes = ckpt["classes"]
     full_names = ckpt["full_names"]
     img_size = ckpt.get("img_size", 224)
