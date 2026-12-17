@@ -1,0 +1,9 @@
+{
+  "temperature": 1.3739,
+  "notes": "Fit by minimizing NLL on the HAM10000 val split via LBFGS.",
+  "computed_on": "2026-12-17T20:45:36",
+  "val_nll_before": 0.5842,
+  "val_nll_after": 0.55,
+  "val_ece_before": 0.0642,
+  "val_ece_after": 0.0195
+}
