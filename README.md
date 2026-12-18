@@ -185,7 +185,7 @@ be at the project root. The Claude features are no-ops unless `ANTHROPIC_API_KEY
 ## Project layout
 
 ```
-skin-condition-classifier/
+konsei/
 ├── backend/
 │   ├── main.py              # FastAPI app, routes, rate limiting, origin allowlist
 │   ├── model.py             # Model load + predict_top3 (applies temperature scaling)
