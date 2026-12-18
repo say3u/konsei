@@ -219,10 +219,15 @@ async def chat(request: Request, payload: dict[str, Any] = Body(...)):
 
 
 # ----- Static frontend -----
+# "no-cache" makes browsers and Cloudflare check back every time (cheap, thanks to ETags),
+# so a deploy shows up right away instead of after Cloudflare's 4-hour default.
+NO_CACHE = {"Cache-Control": "no-cache"}
+
+
 # Serve index.html at "/" and the other assets at their bare filenames.
 @app.get("/")
 async def index():
-    return FileResponse(FRONTEND_DIR / "index.html")
+    return FileResponse(FRONTEND_DIR / "index.html", headers=NO_CACHE)
 
 
 # Mount /static for any other assets we add later (images, fonts, etc.)
@@ -234,7 +239,8 @@ app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 async def static_root(filename: str):
     if filename.startswith("api/"):
         raise HTTPException(404)
-    candidate = FRONTEND_DIR / filename
-    if candidate.is_file():
-        return FileResponse(candidate)
+    candidate = (FRONTEND_DIR / filename).resolve()
+    # Stay inside the frontend folder, even for paths like "../backend/main.py".
+    if candidate.is_relative_to(FRONTEND_DIR.resolve()) and candidate.is_file():
+        return FileResponse(candidate, headers=NO_CACHE)
     raise HTTPException(404)
