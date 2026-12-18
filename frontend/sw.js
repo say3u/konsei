@@ -1,14 +1,12 @@
 /*
  * Service worker for the Skin Classifier PWA.
  *
- * Caches the static frontend so the app shell loads instantly on repeat visits
- * and works offline. The /api/* calls obviously still need a network connection -
- * those are explicitly NOT cached.
- *
- * Bump CACHE_NAME when shipping breaking changes to static assets.
+ * Keeps a copy of the static frontend so the app shell still loads offline.
+ * Requests go to the network first, so deploys show up right away.
+ * The /api/* calls are never cached.
  */
 
-const CACHE_NAME = "skin-classifier-v1";
+const CACHE_NAME = "skin-classifier-v2";
 const STATIC_ASSETS = [
   "/",
   "/style.css",
@@ -44,19 +42,18 @@ self.addEventListener("fetch", (event) => {
   // Only handle same-origin GETs
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
 
+  // Network first, so deploys show up right away. The cache is only an offline fallback.
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
-        if (response && response.status === 200 && response.type === "basic") {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      }).catch(() => {
-        // Offline fallback: serve the cached shell for navigation requests
-        if (event.request.mode === "navigate") return caches.match("/");
-      });
-    })
+    fetch(event.request).then((response) => {
+      if (response && response.status === 200 && response.type === "basic") {
+        const clone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+      }
+      return response;
+    }).catch(() =>
+      caches.match(event.request).then((cached) =>
+        cached || (event.request.mode === "navigate" ? caches.match("/") : undefined)
+      )
+    )
   );
 });
