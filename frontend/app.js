@@ -307,12 +307,14 @@ fileInput.addEventListener("change", (e) => {
 // ---------- Model switch (HAM10000 lesion model vs Fitzpatrick17k general model) ----------
 // The toggle only appears if the server reports the second model is loaded.
 let currentModel = "lesion";
+// Filled from /api/health so the copy always matches what the model actually learned.
 const modelClassCounts = { lesion: 7 };
+let generalConditionNames = [];
 
 function modelSubText() {
   if (currentModel === "general") {
-    const n = modelClassCounts.general;
-    return `Take a photo or upload one. The model returns its top three guesses across ${n} common skin conditions, like eczema, acne, and psoriasis.`;
+    const list = generalConditionNames.join(", ");
+    return `Take a photo or upload one. The model returns its top three guesses across ${modelClassCounts.general} conditions: ${list}.`;
   }
   return "Take a photo or upload one. The model returns its top three guesses across seven dermatology categories.";
 }
@@ -337,7 +339,8 @@ fetch("/api/health")
   .then(h => {
     const models = h.models || {};
     if (!models.general) return;
-    modelClassCounts.general = models.general;
+    modelClassCounts.general = models.general.length;
+    generalConditionNames = models.general.map(c => c.toLowerCase());
     $("#model-switch").hidden = false;
     let saved = null;
     try { saved = localStorage.getItem("konsei-model"); } catch (_) {}
@@ -496,8 +499,8 @@ function renderCouldntIdentify(data) {
   const general = currentModel === "general";
   const nConditions = general ? modelClassCounts.general : "seven";
   const scopeTip = general
-    ? `<li><strong>Make sure it's skin.</strong> The model has no "not skin" category, so it will guess on anything.</li>`
-    : `<li><strong>Make sure it's a skin lesion.</strong> This model only knows seven lesion categories. For rashes, acne, or eczema, switch to General skin.</li>`;
+    ? `<li><strong>It may not be one of these ${nConditions}.</strong> This model only knows ${escapeHtml(generalConditionNames.join(", "))}. Common things like acne or eczema aren't in it.</li>`
+    : `<li><strong>Make sure it's a skin lesion.</strong> This model only knows seven lesion types (moles, keratoses, and a few skin cancers). Rashes, acne, and eczema aren't in it.</li>`;
 
   $("#top-guess").innerHTML = `
     <div class="label">No confident match</div>

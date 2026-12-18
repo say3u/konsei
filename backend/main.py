@@ -99,7 +99,7 @@ bundle = load_model(MODEL_PATH)
 bundles = {"lesion": bundle}
 
 # The Fitzpatrick17k model is optional. The app runs fine without it and just hides the toggle.
-# ~30 classes means lower top-1 probabilities than the 7-class model, so its floor is lower.
+# 8 classes vs 7, but the Fitzpatrick17k model is uncalibrated and trained on less data, so its floor is lower.
 if GENERAL_MODEL_PATH.exists():
     try:
         bundles["general"] = load_model(GENERAL_MODEL_PATH, calibrate=False, low_confidence_floor=0.30)
@@ -157,7 +157,7 @@ async def health():
     return {
         "status": "ok",
         "classes": bundle["classes"],
-        "models": {name: len(b["classes"]) for name, b in bundles.items()},
+        "models": {name: b["classes"] for name, b in bundles.items()},
         "claude_available": claude_api.is_available(),
     }
 

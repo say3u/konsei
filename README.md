@@ -68,8 +68,8 @@ deployed app at [konsei.app](https://konsei.app) uses this T; the fit is committ
 ## Fairness across skin tones (Fitzpatrick17k)
 
 A second EfficientNet-B0, trained on [Fitzpatrick17k](https://github.com/mattgroh/fitzpatrick17k)
-(conditions with at least 100 images), evaluated per Fitzpatrick group with 1,000-sample
-bootstrap 95% confidence intervals.
+using the 8 conditions with at least 100 images, evaluated per Fitzpatrick group with
+1,000-sample bootstrap 95% confidence intervals.
 
 | Group | n (test) | Top-1 | Top-3 | Macro-F1 |
 |---|---|---|---|---|
@@ -83,12 +83,21 @@ Light minus Dark gap (bootstrap CI on the difference):
 - Top-3: −0.042 [−0.118, +0.020], not significant
 - Macro-F1: −0.265 [−0.451, −0.057], significant, in favor of darker skin
 
-This is the opposite of the usual result, and I don't read it as "the model is fairer on
-dark skin." The groups are small (51 test images each at the extremes), and each group
-contains a different mix of conditions, so per-group macro-F1 compares different
-classification problems. The honest conclusion: at this sample size, I found no evidence
-the model does worse on darker skin. Separating skin tone from case mix needs a larger,
-condition-balanced test set.
+This is the opposite of the usual result, and it isn't evidence the model is fairer on
+dark skin. The test groups contain very different conditions:
+
+| Test images | Light (I–II) | Dark (V–VI) |
+|---|---|---|
+| Basal + squamous cell carcinoma | 33 of 51 | 11 of 51 |
+| Pityriasis rubra pilaris + lichen planus | 1 of 51 | 28 of 51 |
+
+The light-skin group is mostly the two carcinomas, which look alike and are hard to tell
+apart. The dark-skin group is mostly two inflammatory conditions that look more
+distinctive, and one of them (PRP) never appears in the light group at all. So the groups
+are being graded on different problems. The honest conclusion: at this sample size I
+found no evidence the model does worse on darker skin, and the one significant difference
+is explained by case mix, not skin tone. Separating the two needs a test set where every
+condition appears in every skin-tone group.
 
 ## The 7 categories
 
