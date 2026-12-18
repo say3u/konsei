@@ -367,7 +367,8 @@ button { font-family: inherit; }
 #preview-image.visible { display: block; }
 
 .capture-placeholder {
-  color: var(--cream);
+  /* The stage is dark in both themes, so this stays light (--cream flips in dark mode). */
+  color: #FAF7F2;
   text-align: center;
   opacity: 0.65;
   padding: 24px;
@@ -393,7 +394,7 @@ button { font-family: inherit; }
   background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  color: var(--cream);
+  color: #FAF7F2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -403,7 +404,7 @@ button { font-family: inherit; }
 .camera-switch-btn:hover { background: rgba(0, 0, 0, 0.75); }
 .camera-switch-btn:active { transform: scale(0.94); }
 .camera-switch-btn:focus-visible {
-  outline: 2px solid var(--cream);
+  outline: 2px solid #FAF7F2;
   outline-offset: 2px;
 }
 
