@@ -17,6 +17,17 @@ HAM10000 dataset, wrapped in a FastAPI backend and a hand-written web frontend.
 
 **Live:** [konsei.app](https://konsei.app)
 
+<p>
+  <img src="docs/screenshots/capture-light.png" alt="Capture screen, light theme" width="49%">
+  <img src="docs/screenshots/capture-dark.png" alt="Capture screen, dark theme" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/capture-mobile.png" alt="Capture screen on a phone" width="260">
+</p>
+
+A toggle switches between the HAM10000 lesion model and a second model trained on
+Fitzpatrick17k (8 conditions; see [Fairness across skin tones](#fairness-across-skin-tones)).
+
 Educational only. Not a medical device, not a diagnosis. If something on your skin worries
 you, see a dermatologist. See [`docs/ETHICS.md`](docs/ETHICS.md) for the full limitations.
 
