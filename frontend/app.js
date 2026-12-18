@@ -304,6 +304,52 @@ fileInput.addEventListener("change", (e) => {
   btnClassify.disabled = false;
 });
 
+// ---------- Model switch (HAM10000 lesion model vs Fitzpatrick17k general model) ----------
+// The toggle only appears if the server reports the second model is loaded.
+let currentModel = "lesion";
+const modelClassCounts = { lesion: 7 };
+
+function modelSubText() {
+  if (currentModel === "general") {
+    const n = modelClassCounts.general;
+    return `Take a photo or upload one. The model returns its top three guesses across ${n} common skin conditions, like eczema, acne, and psoriasis.`;
+  }
+  return "Take a photo or upload one. The model returns its top three guesses across seven dermatology categories.";
+}
+
+function setModel(name) {
+  currentModel = name;
+  document.querySelectorAll(".model-opt").forEach(btn => {
+    const on = btn.dataset.model === name;
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-checked", String(on));
+  });
+  $("#hero-sub").textContent = modelSubText();
+  try { localStorage.setItem("konsei-model", name); } catch (_) {}
+}
+
+document.querySelectorAll(".model-opt").forEach(btn => {
+  btn.addEventListener("click", () => setModel(btn.dataset.model));
+});
+
+fetch("/api/health")
+  .then(r => r.json())
+  .then(h => {
+    const models = h.models || {};
+    if (!models.general) return;
+    modelClassCounts.general = models.general;
+    $("#model-switch").hidden = false;
+    let saved = null;
+    try { saved = localStorage.getItem("konsei-model"); } catch (_) {}
+    if (saved === "general") setModel("general");
+  })
+  .catch(() => {});
+
+function malignancyTagHtml(m, cls = "tag") {
+  if (!m) return "";
+  return `<span class="${cls} ${m.replace(/\s/g, "-")}">${escapeHtml(m)}</span>`;
+}
+
 // ---------- Classify (preflight + predict pipeline) ----------
 btnClassify.addEventListener("click", async () => {
   if (!capturedBlob) return;
@@ -319,7 +365,7 @@ btnClassify.addEventListener("click", async () => {
     }
 
     // Step 2: run the actual classifier.
-    lastResult = await postImage("/api/predict", capturedBlob);
+    lastResult = await postImage(`/api/predict?model=${currentModel}`, capturedBlob);
     renderResults(lastResult);
     resetChat();
     pushHistoryEntry(capturedBlob, lastResult).catch(() => {});
@@ -381,8 +427,8 @@ function renderConfidentResult(data) {
     heatmapFrame.hidden = true;
   }
 
-  // Show the More Info / Try Another row in normal layout (not low-conf)
-  $("#btn-info").style.display = "";
+  // Info pages exist only for the 7 HAM10000 conditions, so hide the button otherwise.
+  $("#btn-info").style.display = CONDITION_INFO[top1.code] ? "" : "none";
   $("#btn-info").disabled = false;
   $("#btn-info").textContent = "More information";
   $("#btn-retry-1").classList.remove("btn-primary");
@@ -392,7 +438,7 @@ function renderConfidentResult(data) {
     <div class="label">Top guess</div>
     <h2 class="name">${escapeHtml(top1.name)}</h2>
     <p class="meta">
-      <span class="tag ${top1.malignancy.replace(/\s/g, "-")}">${escapeHtml(top1.malignancy)}</span>
+      ${malignancyTagHtml(top1.malignancy)}
       ${(top1.probability * 100).toFixed(0)}% confidence
     </p>
   `;
@@ -403,7 +449,7 @@ function renderConfidentResult(data) {
       <div class="info">
         <div class="name-row">
           <span class="name">${escapeHtml(g.name)}</span>
-          <span class="code">${escapeHtml(g.code)} &middot; ${escapeHtml(g.malignancy)}</span>
+          <span class="code">${escapeHtml(g.code)}${g.malignancy ? " &middot; " + escapeHtml(g.malignancy) : ""}</span>
         </div>
         <div class="bar-track"><div class="bar-fill" style="width: 0%"></div></div>
       </div>
@@ -447,11 +493,17 @@ function renderCouldntIdentify(data) {
   $("#btn-retry-1").classList.add("btn-primary");
   $("#btn-retry-1").textContent = "Take another photo";
 
+  const general = currentModel === "general";
+  const nConditions = general ? modelClassCounts.general : "seven";
+  const scopeTip = general
+    ? `<li><strong>Make sure it's skin.</strong> The model has no "not skin" category, so it will guess on anything.</li>`
+    : `<li><strong>Make sure it's a skin lesion.</strong> This model only knows seven lesion categories. For rashes, acne, or eczema, switch to General skin.</li>`;
+
   $("#top-guess").innerHTML = `
     <div class="label">No confident match</div>
     <h2 class="name">Couldn't identify this photo</h2>
     <p class="meta">
-      The model isn't confident this matches any of the seven conditions it was trained on.
+      The model isn't confident this matches any of the ${nConditions} conditions it was trained on.
       That's most often a photo issue, not a skin issue.
     </p>
   `;
@@ -464,7 +516,7 @@ function renderCouldntIdentify(data) {
         <li><strong>Get closer.</strong> The skin spot should fill most of the frame - not be a tiny dot.</li>
         <li><strong>Hold steady and focus.</strong> Blurry photos are the most common cause of low confidence.</li>
         <li><strong>No glare or wet skin.</strong> Reflective spots throw the model off.</li>
-        <li><strong>Make sure it's a skin lesion.</strong> The model only knows seven dermatology categories - it can't classify acne, eczema, rosacea, or anything that isn't skin.</li>
+        ${scopeTip}
       </ul>
     </div>
   `;
@@ -789,13 +841,13 @@ function buildReportNode(data, photoDataUrl) {
   const resultsHtml = data.low_confidence
     ? `<div style="padding:18px;background:#fdf2ee;border-left:4px solid #b85c4a;border-radius:4px;margin:16px 0;">
          <strong style="color:#b85c4a;">No confident match.</strong>
-         The model wasn't confident this image matches any of the seven trained categories.
+         The model wasn't confident this image matches any of the categories it was trained on.
        </div>`
     : `<div style="margin:16px 0;">
          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:#6b7280;font-weight:700;margin-bottom:6px;">Top guess</div>
          <div style="font-size:28px;font-weight:700;color:#111;letter-spacing:-0.02em;margin-bottom:6px;">${escapeHtml(top1.name)}</div>
          <div style="font-size:13px;color:#374151;">
-           <span style="display:inline-block;padding:3px 10px;border-radius:999px;background:${top1.malignancy === "benign" ? "#eef3ec" : "#fdf2ee"};color:${top1.malignancy === "benign" ? "#557255" : "#b85c4a"};font-weight:700;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;margin-right:8px;">${escapeHtml(top1.malignancy)}</span>
+           ${top1.malignancy ? `<span style="display:inline-block;padding:3px 10px;border-radius:999px;background:${top1.malignancy === "benign" ? "#eef3ec" : "#fdf2ee"};color:${top1.malignancy === "benign" ? "#557255" : "#b85c4a"};font-weight:700;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;margin-right:8px;">${escapeHtml(top1.malignancy)}</span>` : ""}
            ${Math.round(top1.probability * 100)}% confidence (${escapeHtml(top1.code)})
          </div>
        </div>
@@ -803,7 +855,7 @@ function buildReportNode(data, photoDataUrl) {
          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:#6b7280;font-weight:700;margin-bottom:10px;">All three guesses</div>
          ${data.top_3.map(g => `
            <div style="display:flex;align-items:center;gap:12px;margin:8px 0;font-size:13px;">
-             <div style="flex:1;color:#111;">${escapeHtml(g.name)} <span style="color:#6b7280;font-size:11px;">(${escapeHtml(g.code)}, ${escapeHtml(g.malignancy)})</span></div>
+             <div style="flex:1;color:#111;">${escapeHtml(g.name)} <span style="color:#6b7280;font-size:11px;">(${escapeHtml(g.code)}${g.malignancy ? ", " + escapeHtml(g.malignancy) : ""})</span></div>
              <div style="width:160px;background:#f3f4f6;border-radius:4px;height:6px;overflow:hidden;"><div style="width:${(g.probability * 100).toFixed(1)}%;background:#6f8a6a;height:100%;"></div></div>
              <div style="width:40px;text-align:right;font-weight:600;color:#111;">${Math.round(g.probability * 100)}%</div>
            </div>
@@ -899,7 +951,7 @@ function renderHistory() {
          <span class="history-pct">${Math.round(e.top1.probability * 100)}%</span>`;
     const tag = e.low_confidence
       ? ""
-      : `<span class="history-tag ${e.top1.malignancy.replace(/\s/g, "-")}">${escapeHtml(e.top1.malignancy)}</span>`;
+      : malignancyTagHtml(e.top1.malignancy, "history-tag");
     li.innerHTML = `
       <img class="history-thumb" src="${e.thumb}" alt="scan thumbnail"/>
       <div class="history-meta">

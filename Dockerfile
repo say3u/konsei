@@ -22,7 +22,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # App code + model
 COPY backend ./backend
 COPY frontend ./frontend
-COPY skin_classifier_efficientnet_b0.pt .
+COPY *.pt ./
 
 # Cache directory for torchvision's ImageNet weights download.
 # HF Spaces containers run as a non-root user with HOME=/home/user; make sure

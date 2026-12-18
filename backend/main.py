@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Body, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
@@ -32,6 +32,7 @@ from backend.model import load_model, predict_top3
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT / "frontend"
 MODEL_PATH = ROOT / "skin_classifier_efficientnet_b0.pt"
+GENERAL_MODEL_PATH = ROOT / "skin_classifier_fitz17k_efficientnet_b0.pt"
 
 app = FastAPI(
     title="KONSEI Skin Lab API",
@@ -95,11 +96,20 @@ def enforce_origin(request: Request):
 
 # Load the model once at startup, not per request.
 bundle = load_model(MODEL_PATH)
+bundles = {"lesion": bundle}
+
+# The Fitzpatrick17k model is optional. The app runs fine without it and just hides the toggle.
+# ~30 classes means lower top-1 probabilities than the 7-class model, so its floor is lower.
+if GENERAL_MODEL_PATH.exists():
+    try:
+        bundles["general"] = load_model(GENERAL_MODEL_PATH, calibrate=False, low_confidence_floor=0.30)
+    except Exception as exc:
+        print(f"[model] general model failed to load, continuing without it: {exc!r}")
 
 
 @app.post("/api/predict")
 @limiter.limit("15/minute")
-async def predict(request: Request, file: UploadFile = File(...)):
+async def predict(request: Request, file: UploadFile = File(...), model: str = Query("lesion")):
     """Accept an image, return the top-3 classification plus a Grad-CAM heatmap overlay."""
     enforce_origin(request)
     if file.content_type and not file.content_type.startswith("image/"):
@@ -118,15 +128,19 @@ async def predict(request: Request, file: UploadFile = File(...)):
     except (UnidentifiedImageError, Exception):
         raise HTTPException(400, "Could not read the image.")
 
-    result = predict_top3(bundle, image)
+    chosen = bundles.get(model)
+    if chosen is None:
+        raise HTTPException(400, f"Unknown model '{model}'. Available: {', '.join(bundles)}.")
+
+    result = predict_top3(chosen, image)
 
     # Only compute the heatmap when the model is actually confident enough that the
     # explanation is meaningful. On low-confidence "couldn't identify" results, the
     # heatmap would be noise.
     if not result["low_confidence"]:
         try:
-            top1_idx = bundle["classes"].index(result["top_3"][0]["code"])
-            overlay, _ = compute_gradcam_overlay(bundle, image, target_class_idx=top1_idx)
+            top1_idx = chosen["classes"].index(result["top_3"][0]["code"])
+            overlay, _ = compute_gradcam_overlay(chosen, image, target_class_idx=top1_idx)
             result["heatmap"] = overlay
         except Exception as exc:
             # Grad-CAM failure shouldn't break prediction. Log and continue.
@@ -143,6 +157,7 @@ async def health():
     return {
         "status": "ok",
         "classes": bundle["classes"],
+        "models": {name: len(b["classes"]) for name, b in bundles.items()},
         "claude_available": claude_api.is_available(),
     }
 

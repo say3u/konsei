@@ -176,11 +176,11 @@ def chat_reply(messages: list[dict], context: dict | None = None) -> dict[str, A
     system = CHAT_SYSTEM_PROMPT
     if context:
         prob = context.get("probability") or 0
+        label = f", labelled \"{context['malignancy']}\"" if context.get("malignancy") else ""
         system += (
             f"\n\nContext for this conversation: the classifier's top guess was "
-            f"{context.get('name')} ({context.get('code')}), labelled "
-            f"\"{context.get('malignancy')}\", with {int(prob * 100)}% confidence. "
-            f"It is one statistical guess from a small model trained on ~10k images. "
+            f"{context.get('name')} ({context.get('code')}){label}, with {int(prob * 100)}% confidence. "
+            f"It is one statistical guess from a small image model. "
             f"It is not a diagnosis."
         )
 
