@@ -80,6 +80,10 @@
 
 * { box-sizing: border-box; }
 
+/* Classes like .warning or .camera-switch-btn set display, which beats the browser's own
+   [hidden] rule. Without this, "hidden" elements still show. */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0; padding: 0;
   background: var(--cream);
