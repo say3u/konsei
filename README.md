@@ -26,7 +26,7 @@ HAM10000 dataset, wrapped in a FastAPI backend and a hand-written web frontend.
 </p>
 
 A toggle switches between the HAM10000 lesion model and a second model trained on
-Fitzpatrick17k (8 conditions; see [Fairness across skin tones](#fairness-across-skin-tones)).
+Fitzpatrick17k (8 conditions; see [Fairness across skin tones](#fairness-across-skin-tones-fitzpatrick17k)).
 
 Educational only. Not a medical device, not a diagnosis. If something on your skin worries
 you, see a dermatologist. See [`docs/ETHICS.md`](docs/ETHICS.md) for the full limitations.
