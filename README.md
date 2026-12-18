@@ -65,6 +65,31 @@ A 69% drop in ECE, with no change to argmax (so classification accuracy is ident
 deployed app at [konsei.app](https://konsei.app) uses this T; the fit is committed as
 [`calibration.json`](calibration.json) and loaded at startup by [`backend/calibration.py`](backend/calibration.py).
 
+## Fairness across skin tones (Fitzpatrick17k)
+
+A second EfficientNet-B0, trained on [Fitzpatrick17k](https://github.com/mattgroh/fitzpatrick17k)
+(conditions with at least 100 images), evaluated per Fitzpatrick group with 1,000-sample
+bootstrap 95% confidence intervals.
+
+| Group | n (test) | Top-1 | Top-3 | Macro-F1 |
+|---|---|---|---|---|
+| Light (I–II) | 51 | 0.766 [0.647, 0.882] | 0.940 [0.863, 1.000] | 0.563 [0.434, 0.715] |
+| Medium (III–IV) | 98 | 0.795 [0.714, 0.868] | 0.969 [0.929, 1.000] | 0.771 [0.676, 0.863] |
+| Dark (V–VI) | 51 | 0.882 [0.803, 0.961] | 0.981 [0.941, 1.000] | 0.816 [0.653, 0.949] |
+
+Light minus Dark gap (bootstrap CI on the difference):
+
+- Top-1: −0.123 [−0.255, 0.000], not significant
+- Top-3: −0.042 [−0.118, +0.020], not significant
+- Macro-F1: −0.265 [−0.451, −0.057], significant, in favor of darker skin
+
+This is the opposite of the usual result, and I don't read it as "the model is fairer on
+dark skin." The groups are small (51 test images each at the extremes), and each group
+contains a different mix of conditions, so per-group macro-F1 compares different
+classification problems. The honest conclusion: at this sample size, I found no evidence
+the model does worse on darker skin. Separating skin tone from case mix needs a larger,
+condition-balanced test set.
+
 ## The 7 categories
 
 | Code | Condition | Malignancy |
@@ -114,8 +139,9 @@ Deployed behind a Cloudflare Worker reverse proxy on `konsei.app` → Hugging Fa
 - [x] PWA (installable on iOS/Android home screen)
 - [x] Scan history, PDF report export, dark mode
 - [x] Pytest + GitHub Actions CI
-- [ ] **Fitzpatrick17k second model + per-skin-type fairness breakdown** (notebook
-      scaffolded, not yet run)
+- [x] **Fitzpatrick17k second model + per-skin-type fairness breakdown** with bootstrap CIs
+- [ ] Condition-balanced fairness test (separate skin tone from case mix)
+- [ ] Train-on-light-only experiment (notebook 02, section 9b)
 - [x] **Calibrated confidence via temperature scaling** (T\* = 1.37, ECE 0.064 → 0.020)
 - [ ] Phone domain-gap work (train on smartphone photos, not just dermatoscope)
 
